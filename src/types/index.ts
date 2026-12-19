@@ -125,6 +125,15 @@ export interface MatchResult {
   rationale: string[];
 }
 
+export interface HybridMatchResult {
+  score: number;
+  rationale: string[];
+  breakdown: {
+    ruleScore: number;
+    aiScore: number;
+  };
+}
+
 export interface GeneratedAnswers {
   answers: Record<string, string>;
 }
