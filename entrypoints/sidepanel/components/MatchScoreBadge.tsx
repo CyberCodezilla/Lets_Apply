@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 
 interface MatchScoreBadgeProps {
-  score: number;
+  eligibilityScore: number;
+  competitiveStrengthScore?: number;
   size?: 'sm' | 'lg';
 }
 
-export default function MatchScoreBadge({ score, size = 'lg' }: MatchScoreBadgeProps) {
+export default function MatchScoreBadge({ eligibilityScore, competitiveStrengthScore, size = 'lg' }: MatchScoreBadgeProps) {
+  const score = competitiveStrengthScore ?? eligibilityScore;
   const { colorClass, bgClass, strokeColor } = useMemo(() => {
     if (score >= 75) return { colorClass: 'score-green', bgClass: 'score-bg-green', strokeColor: '#22c55e' };
     if (score >= 50) return { colorClass: 'score-yellow', bgClass: 'score-bg-yellow', strokeColor: '#eab308' };
@@ -50,7 +52,11 @@ export default function MatchScoreBadge({ score, size = 'lg' }: MatchScoreBadgeP
         <span className={`${size === 'lg' ? 'text-2xl' : 'text-lg'} font-bold ${colorClass}`}>
           {score}%
         </span>
-        {size === 'lg' && <span className="text-[10px] text-gray-500 uppercase tracking-wider">Match</span>}
+        {size === 'lg' && (
+          <span className="text-[10px] text-gray-500 uppercase tracking-wider">
+            {competitiveStrengthScore != null ? 'AI Match' : 'Eligibility'}
+          </span>
+        )}
       </div>
     </div>
   );
