@@ -99,8 +99,12 @@ export default function App() {
         generateAnswers(profile, job, job.screeningQuestions),
       ]);
 
-      setMatchScore(matchResult.score);
-      setRationale(matchResult.rationale);
+      setMatchScore(matchResult.competitiveStrength?.score ?? matchResult.eligibility.score);
+      setRationale(
+        matchResult.competitiveStrength?.rationale?.length
+          ? matchResult.competitiveStrength.rationale
+          : matchResult.eligibility.rationale
+      );
       setAnswers(generatedAnswers);
       setPanelState('review');
     } catch (err) {
