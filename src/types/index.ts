@@ -121,8 +121,14 @@ export interface ApplicationRecord {
 
 // ─── Groq API Types ────────────────────────────────────────
 export interface MatchResult {
-  score: number;
-  rationale: string[];
+  eligibility: {
+    score: number;
+    rationale: string[];
+  };
+  competitiveStrength?: {
+    score: number;
+    rationale: string[];
+  };
 }
 
 export interface GeneratedAnswers {

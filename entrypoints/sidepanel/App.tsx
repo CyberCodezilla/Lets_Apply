@@ -40,7 +40,8 @@ export default function App() {
   const [panelState, setPanelState] = useState<PanelState>('loading-profile');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [jobContext, setJobContext] = useState<JobContext | null>(null);
-  const [matchScore, setMatchScore] = useState(0);
+  const [eligibilityScore, setEligibilityScore] = useState(0);
+  const [competitiveScore, setCompetitiveScore] = useState<number | undefined>();
   const [rationale, setRationale] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
@@ -99,8 +100,13 @@ export default function App() {
         generateAnswers(profile, job, job.screeningQuestions),
       ]);
 
-      setMatchScore(matchResult.score);
-      setRationale(matchResult.rationale);
+      setEligibilityScore(matchResult.eligibility.score);
+      setCompetitiveScore(matchResult.competitiveStrength?.score);
+      setRationale(
+        matchResult.competitiveStrength?.rationale?.length
+          ? matchResult.competitiveStrength.rationale
+          : matchResult.eligibility.rationale
+      );
       setAnswers(generatedAnswers);
       setPanelState('review');
     } catch (err) {
@@ -160,7 +166,7 @@ export default function App() {
           jobId: jobContext.jobId,
           jobTitle: jobContext.title,
           company: jobContext.company,
-          matchScore,
+          matchScore: competitiveScore ?? eligibilityScore,
           generatedAnswers: answers,
           appliedAt: new Date().toISOString(),
           status: 'APPLIED',
@@ -174,7 +180,7 @@ export default function App() {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to fill form');
     }
     setIsFillingForm(false);
-  }, [jobContext, answers, matchScore]);
+  }, [jobContext, answers, competitiveScore, eligibilityScore]);
 
   // Skip this application
   const handleSkip = useCallback(async () => {
@@ -184,7 +190,7 @@ export default function App() {
       jobId: jobContext.jobId,
       jobTitle: jobContext.title,
       company: jobContext.company,
-      matchScore,
+      matchScore: competitiveScore ?? eligibilityScore,
       generatedAnswers: answers,
       appliedAt: new Date().toISOString(),
       status: 'SKIPPED',
@@ -193,10 +199,11 @@ export default function App() {
     // Reset to ready state
     setJobContext(null);
     setAnswers({});
-    setMatchScore(0);
+    setEligibilityScore(0);
+    setCompetitiveScore(undefined);
     setRationale([]);
     setPanelState('ready');
-  }, [jobContext, answers, matchScore]);
+  }, [jobContext, answers, competitiveScore, eligibilityScore]);
 
   // Open options page
   const openOptions = useCallback(() => {
@@ -351,7 +358,7 @@ export default function App() {
           {/* Job Header + Score */}
           <div className="glass-card p-4">
             <div className="flex gap-4">
-              <MatchScoreBadge score={matchScore} size="lg" />
+              <MatchScoreBadge eligibilityScore={eligibilityScore} competitiveStrengthScore={competitiveScore} size="lg" />
               <div className="flex-1 min-w-0">
                 <h2 className="text-base font-semibold text-white truncate">{jobContext.title}</h2>
                 <div className="flex items-center gap-1.5 text-sm text-gray-400 mt-1">
