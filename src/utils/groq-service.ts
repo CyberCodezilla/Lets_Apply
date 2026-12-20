@@ -1,4 +1,5 @@
 import type { UserProfile, JobContext, MatchResult, ScreeningQuestion } from '../types';
+import { evaluateJobMatch } from './matcher';
 
 const GROQ_BASE_URL = (import.meta.env?.WXT_GROQ_BASE_URL as string) || 'https://api.groq.com/openai/v1';
 const GROQ_API_URL = `${GROQ_BASE_URL.replace(/\/+$/, '')}/chat/completions`;
@@ -165,6 +166,18 @@ export async function computeMatchScore(
     return cached.result;
   }
 
+  // 1. Deterministic Eligibility Score
+  const eligibilityResult = evaluateJobMatch(profile, {
+    jobId: jobContext.jobId,
+    title: jobContext.title,
+    company: jobContext.company,
+    location: jobContext.location,
+    stipend: jobContext.stipend,
+    duration: jobContext.duration,
+    url: '',
+    skills: jobContext.requirements
+  });
+
   const systemPrompt = buildSystemPrompt(profile);
 
   const userPrompt = `You are a strict, deterministic hiring compatibility evaluator. 
@@ -207,23 +220,31 @@ Candidate's minimum stipend: ₹${profile.preferences.minStipend}/month`;
   try {
     const parsed = extractJson<{ score: number | string; rationale?: string[] }>(raw);
     const result: MatchResult = {
-      score: Math.min(100, Math.max(0, Math.round(Number(parsed.score)) || 0)),
-      rationale: Array.isArray(parsed.rationale) ? parsed.rationale.slice(0, 2) : [],
+      eligibility: {
+        score: eligibilityResult.score,
+        rationale: eligibilityResult.rationale,
+      },
+      competitiveStrength: {
+        score: Math.min(100, Math.max(0, Math.round(Number(parsed.score)) || 0)),
+        rationale: Array.isArray(parsed.rationale) ? parsed.rationale.slice(0, 2) : [],
+      },
     };
     matchScoreCache.set(cacheKey, { result, timestamp: Date.now() });
     return result;
   } catch {
     const scoreMatch = raw.match(/"score"\s*:\s*(\d+)/i);
-    if (scoreMatch && scoreMatch[1]) {
-      const result: MatchResult = {
-        score: Math.min(100, Math.max(0, parseInt(scoreMatch[1], 10))),
+    const result: MatchResult = {
+      eligibility: {
+        score: eligibilityResult.score,
+        rationale: eligibilityResult.rationale,
+      },
+      competitiveStrength: {
+        score: scoreMatch ? Math.min(100, Math.max(0, parseInt(scoreMatch[1], 10))) : 0,
         rationale: ['Compatibility score computed based on profile and requirements.'],
-      };
-      matchScoreCache.set(cacheKey, { result, timestamp: Date.now() });
-      return result;
-    }
-    console.error('Failed to parse match score:', raw);
-    return { score: 0, rationale: ['Unable to compute match score'] };
+      },
+    };
+    matchScoreCache.set(cacheKey, { result, timestamp: Date.now() });
+    return result;
   }
 }
 
