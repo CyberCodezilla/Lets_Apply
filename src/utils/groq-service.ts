@@ -1,5 +1,6 @@
 import type { UserProfile, JobContext, MatchResult, ScreeningQuestion } from '../types';
 import { evaluateJobMatch } from './matcher';
+import { getApiKey } from './storage';
 
 const GROQ_BASE_URL = (import.meta.env?.WXT_GROQ_BASE_URL as string) || 'https://api.groq.com/openai/v1';
 const GROQ_API_URL = `${GROQ_BASE_URL.replace(/\/+$/, '')}/chat/completions`;
@@ -92,6 +93,38 @@ function extractJson<T>(raw: string): T {
   throw new Error('Could not parse JSON from model output');
 }
 
+// ─── Retry with exponential backoff ──────────────────────────
+const MAX_RETRIES = Number(import.meta.env?.WXT_GROQ_MAX_RETRIES) || 2;
+const RETRY_BASE_DELAY_MS = 1000;
+
+function isRetryableStatus(status: number): boolean {
+  // 429 rate limit + 5xx server errors are transient; 4xx client errors are not
+  return status === 429 || status >= 500;
+}
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  maxRetries: number = MAX_RETRIES
+): Promise<Response> {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      if (response.ok || !isRetryableStatus(response.status) || attempt === maxRetries) {
+        return response;
+      }
+      lastError = new Error(`Groq API error (${response.status})`);
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (attempt === maxRetries) throw lastError;
+    }
+    const delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 500;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  throw lastError ?? new Error('Groq API request failed after retries');
+}
+
 const DEPRECATED_MODELS = new Set([
   'llama-3.3-70b-versatile',
   'llama-3.1-70b-versatile',
@@ -110,7 +143,7 @@ export function resolveGroqModel(model?: string): string {
 }
 
 async function callGroq(
-  apiKey: string,
+  apiKey: string | null | undefined,
   model: string,
   systemPrompt: string,
   userPrompt: string,
@@ -119,6 +152,9 @@ async function callGroq(
   maxTokens?: number
 ): Promise<string> {
   const activeModel = resolveGroqModel(model);
+  const finalKey = apiKey || (await getApiKey());
+  if (!finalKey) throw new Error('Groq API Key not found');
+
   const body: Record<string, unknown> = {
     model: activeModel,
     messages: [
@@ -133,11 +169,11 @@ async function callGroq(
     body.response_format = { type: 'json_object' };
   }
 
-  const response = await fetch(GROQ_API_URL, {
+  const response = await fetchWithRetry(GROQ_API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Bearer ${finalKey}`,
     },
     body: JSON.stringify(body),
   });
