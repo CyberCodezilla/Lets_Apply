@@ -5,7 +5,18 @@ const STORAGE_KEYS = {
   JOB_CONTEXT: 'current_job_context',
   HISTORY: 'applied_history',
   NOTIFIED_JOBS: 'notified_jobs',
+  API_KEY: 'groq_api_key',
 } as const;
+
+// ─── API Key ────────────────────────────────────────────────
+export async function getApiKey(): Promise<string | null> {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.API_KEY);
+  return (result[STORAGE_KEYS.API_KEY] as string) ?? null;
+}
+
+export async function saveApiKey(key: string): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.API_KEY]: key });
+}
 
 // ─── Profile ────────────────────────────────────────────────
 export async function getProfile(): Promise<UserProfile | null> {
